@@ -1,0 +1,23 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "Analyzing Maternal Mortality Trends in the U.S."
+  navbar:
+    left:
+      - href: index.qmd
+        text: Report
+      - href: data.qmd
+        text: About the Data
+
+format:
+  html:
+    theme:
+      - cosmo
+      - brand
+    css: styles.css
+    toc: true
+
+editor: visual
+

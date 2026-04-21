@@ -1,0 +1,410 @@
+---
+title: "Analyzing Maternal Mortality Trends in the United States"
+author: "Nate Truettner"
+format: html
+execute:
+  echo: false
+  message: false
+  warning: false
+---
+
+## Introduction
+
+Despite many medical advances in the past century, death during childbirth is still far too common an occurrence. Worldwide, an estimated 260,000 women died giving birth in 2023 alone per the WHO. While most maternal deaths occur in low-income countries, it remains a prominent issue in the United States, unlike most other wealthy countries. Maternal mortality rate is thought to be a key indicator of the success of a country's healthcare system, and the U.S. having persistently high maternal mortality raises questions over how effective our system truly is.
+
+Some proposed mechanisms that drive maternal mortality include access to care, socioeconomic status, underlying conditions, and advanced age at childbirth. Beyond this, geography within the U.S. is expected to play a role as well; states are not uniform in their healthcare quality, and it's important to understand where in the country expectant mothers may be at the highest risk.
+
+There are documented reasons for why black women experience maternal mortality at a higher rate than white women. Per the CDC, black women have a different comorbidity profile than white women on average; this could lead to increased risk of maternal mortality. Additionally, black women have been found to have poorer access to care than white women, and may not receive the same quality of care as a white woman when they do receive it.
+
+This analysis seeks to display trends in maternal mortality in the United States for the period 1999-2020 and contextualize differences in outcomes between races, as well as assess the impact of poverty rate and insurance coverage on maternal mortality at the state-level. Through this analysis, we hope to identify patterns in geography and socioeconomic indicators that can lead to actionable insights to reduce maternal mortality nationwide. To answer these questions, we will utilize the CDC WONDER database, which is a large publicly available database that includes public health data, including infant and maternal mortality, vaccine adverse event reporting, and environmental data.
+
+------------------------------------------------------------------------
+
+## Methods
+
+Data was obtained from the CDC through their WONDER database, which is publicly available. In the site's query, output was grouped by race, year, and state. Data was loaded into RStudio for further analysis. Please refer to the tab titled "About the Data" for more information about processing of the data.
+
+------------------------------------------------------------------------
+
+## Results
+
+### Overall trend
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(plotly)
+maternity <- read.csv("Underlying Cause of Death, 1999-2020.csv")
+maternity <- maternity %>%
+  mutate(
+    mmr = (Deaths / Population) * 100000
+  )
+
+#Plot for maternal mortality over time
+
+plot_df <- maternity %>%
+  dplyr::group_by(Year) %>%
+  dplyr::summarise(
+    mmr = sum(Deaths, na.rm = TRUE) /
+      sum(Population, na.rm = TRUE) * 100000
+  )
+
+ggplot() +
+  geom_point(
+    data = plot_df,
+    aes(x = Year, y = mmr, color = "Observed rate")
+  ) +
+  geom_smooth(
+    data = plot_df,
+    aes(x = Year, y = mmr, color = "Smoothed trend"),
+    se = FALSE,
+    linewidth = 1
+  ) +
+  scale_color_manual(
+    name = "",
+    values = c(
+      "Observed rate" = "#2C3E50",
+      "Smoothed trend" = "#E74C3C"
+    )
+  ) +
+  labs(
+    title = "Maternal Mortality in the United States Over Time",
+    subtitle = "Deaths per 100,000 women (CDC WONDER data)",
+    x = "Year",
+    y = "Maternal Mortality Rate (per 100,000)",
+    caption = "Source: CDC WONDER"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 12, color = "gray40"),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+
+```
+
+Looking at the overall trend in MMR over time in the US, we notice a few things. Since 2000, we are seeing a definite increase in maternal mortality, which is obviously concerning. However, it is important to provide context; this is still a dramatically lower rate than we saw in the early 20th century. Improvements have been made, but we appear to be losing some ground. This recent increase in MMR could be due to an older average age at childbirth, or simply improvements in classifying a death as maternal mortality. It is possible that an increase in comorbidities among pregnant women is contributing to this increase as well (obesity, hypertension, diabetes).
+
+### Overall trend by race
+
+```{r}
+plot_df_race <- maternity %>%
+  dplyr::group_by(Year, Race) %>%
+  dplyr::summarise(
+    mmr = sum(Deaths, na.rm = TRUE) /
+      sum(Population, na.rm = TRUE) * 100000,
+    .groups = "drop"
+  ) %>%
+  filter(Race %in% c("White", "Black or African American"))
+
+ggplot(plot_df_race, aes(x = Year, y = mmr, color = Race)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 1.5, alpha = 0.7) +
+  geom_smooth(se = FALSE, linewidth = 1) +
+  scale_color_manual(
+    values = c(
+      "White" = "#2C3E50",
+      "Black or African American" = "#E74C3C"
+    )
+  ) +
+  labs(
+    title = "Maternal Mortality by Race in the United States",
+    subtitle = "Deaths per 100,000 women (CDC WONDER data)",
+    x = "Year",
+    y = "Maternal Mortality Rate (per 100,000)",
+    color = "Race",
+    caption = "Source: CDC WONDER"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 12, color = "gray40"),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+In this plot, we explore how MMR has changed yearly since 1999 for white and black women. Black women are consistently at higher risk of maternal death, reflecting disparities between races and a point of exploration for further analysis. Both black and white women appear to follow the same trend generally.
+
+### Race Rate Ratio of Maternal Mortality
+
+```{r}
+race_df <- maternity %>%
+  dplyr::group_by(Year, Race) %>%
+  dplyr::summarise(
+    deaths = sum(Deaths, na.rm = TRUE),
+    population = sum(Population, na.rm = TRUE),
+    mmr = deaths / population * 100000,
+    .groups = "drop"
+  ) %>%
+  filter(Race %in% c("White", "Black or African American"))
+
+ratio_df <- race_df %>%
+  dplyr::select(Year, Race, mmr) %>%
+  tidyr::pivot_wider(
+    names_from = Race,
+    values_from = mmr
+  ) %>%
+  mutate(
+    rr_bw = `Black or African American` / White
+  )
+
+ggplot(ratio_df, aes(x = Year, y = rr_bw)) +
+  geom_line(linewidth = 1.2, color = "#8E44AD") +
+  geom_point(size = 2, alpha = 0.7, color = "#8E44AD") +
+  geom_hline(yintercept = 1, linetype = "dashed", color = "gray40") +
+  labs(
+    title = "Racial Disparity in Maternal Mortality Over Time",
+    subtitle = "Black-to-White mortality rate ratio (CDC WONDER data)",
+    x = "Year",
+    y = "Rate Ratio (Black / White)",
+    caption = "Dashed line = equal risk"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 12, color = "gray40"),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+```
+
+This figure plots the ratio of black-to-white maternal mortality rates over time. We notice that black maternal mortality is roughly 3 times more common than white maternal mortality, with some minor fluctuations over time. We do not appear to be effectively addressing this gap in delivery of healthcare.
+
+### Map of MMR in the 2010s
+
+```{r}
+map_2010s <- maternity %>%
+  filter(Year >= 2010, Year <= 2019) %>%
+  dplyr::group_by(State) %>%
+  dplyr::summarise(
+    deaths = sum(Deaths, na.rm = TRUE),
+    population = sum(Population, na.rm = TRUE),
+    mmr = deaths / population * 100000,
+    .groups = "drop"
+  ) %>%
+  mutate(State = tolower(trimws(State)))
+us_map <- map_data("state")
+
+map_2010s_df <- us_map %>%
+  left_join(map_2010s, by = c("region" = "State"))
+ggplot(map_2010s_df, aes(long, lat, group = group, fill = mmr)) +
+  geom_polygon(color = "white", linewidth = 0.2) +
+  coord_fixed(1.3) +
+  scale_fill_viridis_c(
+    option = "magma",
+    direction = -1,
+    na.value = "gray90"
+  ) +
+  labs(
+    title = "Maternal Mortality Rates by State (2010–2019)",
+    subtitle = "Decade-averaged rates per 100,000 women (CDC WONDER)",
+    fill = "MMR",
+    caption = "Gray = missing or suppressed data"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 12, color = "gray40"),
+    legend.position = "bottom"
+  )
+```
+
+In order to paint a picture of the current state of MMR in the United States, this map plots maternal mortality rate on a color gradient for each state. We notice a pocket of states in the south have high MMR, which perhaps is driven by a large African-American population in the region based on our previous analysis. Maternal mortality appears to be lowest in northern states.
+
+### Rate Ratio Map
+
+```{r}
+ratio_all <- maternity %>%
+  dplyr::group_by(State, Race) %>%
+  dplyr::summarise(
+    deaths = sum(Deaths, na.rm = TRUE),
+    population = sum(Population, na.rm = TRUE),
+    mmr = deaths / population * 100000,
+    .groups = "drop"
+  ) %>%
+  filter(Race %in% c("Black or African American", "White"))
+ratio_state_all <- ratio_all %>%
+  dplyr::select(State, Race, mmr) %>%
+  tidyr::pivot_wider(
+    names_from = Race,
+    values_from = mmr
+  ) %>%
+  mutate(
+    rr_bw = `Black or African American` / White
+  ) %>%
+  mutate(State = tolower(trimws(State)))
+us_map <- map_data("state")
+
+map_ratio_all <- us_map %>%
+  left_join(ratio_state_all, by = c("region" = "State"))
+ggplot(map_ratio_all, aes(long, lat, group = group, fill = rr_bw)) +
+  geom_polygon(color = "white", linewidth = 0.2) +
+  coord_fixed(1.3) +
+  scale_fill_viridis_c(
+    option = "magma",
+    direction = -1,
+    na.value = "gray90"
+  ) +
+  labs(
+    title = "Racial Disparities in Maternal Mortality by State (1999–2020)",
+    subtitle = "Rate ratio: Black women / White women (pooled over full period)",
+    fill = "Rate Ratio",
+    caption = "Values > 1 indicate higher risk for Black women, gray indicates missing/suppressed data"
+  ) +
+  theme_void() +
+  theme(
+    plot.title = element_text(face = "bold", size = 16),
+    plot.subtitle = element_text(size = 12, color = "gray40"),
+    legend.position = "bottom"
+  )
+```
+
+There are some patterns observed in this figure. The ratio of black-to-white maternal mortality is higher in northern states than southern states. This could be due to southern states having a larger black proportion of their population, which could reduce or narrow disparities faced at healthcare providers. Alternatively, this could be an artifact of northern states generally having better healthcare facilities, and the gap is only smaller in the south due to poorer care. Unfortunately, we have a ton of suppressed data that makes this analysis difficult.
+
+```{r}
+library(plotly)
+library(tidycensus)
+
+# insurance
+insurance <- get_acs(
+  geography = "state",
+  table = "S2701",
+  year = 2019,
+  survey = "acs5"
+)
+
+insurance_clean <- insurance %>%
+  filter(variable == "S2701_C05_001") %>%
+  transmute(
+    State = tolower(NAME),
+    uninsured_rate = estimate
+  )
+
+# poverty
+poverty <- get_acs(
+  geography = "state",
+  table = "S1701",
+  year = 2019,
+  survey = "acs5",
+  geometry = FALSE
+)
+
+poverty_clean <- poverty %>%
+  filter(variable == "S1701_C03_001") %>%
+  transmute(
+    State = tolower(NAME),
+    poverty_rate = estimate
+  )
+
+# MMR
+state_mmr <- maternity %>%
+  group_by(State) %>%
+  summarise(
+    mmr = sum(Deaths, na.rm = TRUE) /
+      sum(Population, na.rm = TRUE) * 100000,
+    .groups = "drop"
+  ) %>%
+  mutate(State = tolower(trimws(State)))
+
+# merge
+analysis_df <- state_mmr %>%
+  left_join(poverty_clean, by = "State") %>%
+  left_join(insurance_clean, by = "State")
+
+# region
+analysis_df <- analysis_df %>%
+  mutate(region = case_when(
+    State %in% c("connecticut","maine","massachusetts","new hampshire",
+                 "rhode island","vermont","new jersey","new york","pennsylvania") ~ "Northeast",
+    
+    State %in% c("illinois","indiana","michigan","ohio","wisconsin",
+                 "iowa","kansas","minnesota","missouri","nebraska",
+                 "north dakota","south dakota") ~ "Midwest",
+    
+    State %in% c("delaware","florida","georgia","maryland","north carolina",
+                 "south carolina","virginia","west virginia","alabama",
+                 "kentucky","mississippi","tennessee","arkansas","louisiana",
+                 "oklahoma","texas") ~ "South",
+    
+    State %in% c("arizona","colorado","idaho","montana","nevada",
+                 "new mexico","utah","wyoming","alaska","california",
+                 "hawaii","oregon","washington") ~ "West",
+    
+    TRUE ~ NA_character_
+  ))
+p_poverty <- ggplot(analysis_df, aes(
+  x = poverty_rate,
+  y = mmr,
+  color = region,
+  text = paste0(
+    "State: ", State,
+    "<br>Poverty: ", round(poverty_rate, 1), "%",
+    "<br>MMR: ", round(mmr, 2)
+  )
+)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(
+    x = "Poverty rate (%)",
+    y = "Maternal mortality rate (per 100,000 live births)",
+    color = "U.S. Region",
+    title = "Poverty Rate and Maternal Mortality"
+  ) +
+  theme_minimal()
+
+p_poverty <- ggplotly(p_poverty, tooltip = "text")
+
+p_insurance <- ggplot(analysis_df, aes(
+  x = uninsured_rate,
+  y = mmr,
+  color = region,
+  text = paste0(
+    "State: ", State,
+    "<br>Uninsured: ", round(uninsured_rate, 1), "%",
+    "<br>MMR: ", round(mmr, 2)
+  )
+)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, color = "black") +
+  labs(
+    x = "Uninsured population (%)",
+    y = "Maternal mortality rate (per 100,000 live births)",
+    color = "U.S. Region",
+    title = "Health Insurance Coverage and Maternal Mortality"
+  ) +
+  theme_minimal()
+
+p_insurance <- ggplotly(p_insurance, tooltip = "text")
+
+```
+
+### Social Determinants Impact on Maternal Mortality Rate (1999-2020)
+
+::: {.panel-tabset}
+
+### Poverty
+
+```{r}
+p_poverty
+```
+
+### Insurance
+
+```{r}
+p_insurance
+```
+
+:::
+
+A few trends are obvious from this visualization. MMR appears to increase with both poverty rate and percentage of the population uninsured, with a few caveats. The relationship between poverty and MMR seems to be a stronger linear fit. Hawaii is an interesting data point in this analysis, as their MMR is relatively high but their socioeconomic indicator variable values are low. This could be due to ethnic disparities within the island and a large native population, and that hospitals may be harder to reach in the state. Another interesting data point is Texas, which has a large portion of its state uninsured but does not have an exceedingly high MMR. It should be noted that while poverty rates and uninsured percentages are calculated in 2019, this data reflects all maternal deaths throughout the period 1999-2020; poverty and lack of insurance is assumed to not have changed greatly since 1999.
+
+## Conclusion and Summary
+
+This analysis sought to understand trends and patterns in maternal mortality in the United States, analyzing risk factors such as race, SES, and geographic location. Through this report, we notice that black women face a much higher burden of maternal mortality than white women. This is a disparity still largely unaddressed, as the gap has not closed at all over time. Additionally, SES indicators such as poverty rate and uninsured proportion at a state-level were found to be positively correlated with maternal mortality. Generally, states with more people living in poverty and more people without health insurance have higher rates of maternal mortality. Work needs to be done to address these systemic issues and provide greater access to care for underserved populations.
+
+A big limitation of this study involves the CDC's data processing, wherein cells with fewer than 10 observations are censured from the final dataset. Therefore, any instances of a state having fewer than 10 maternal deaths in a year was not observed in the data. This decreased the precision of the analysis and could have obscured more patterns in the data. Additionally, SES indicator variables were pulled from 2019, while mortality rates were taken from the entire span of the data range. It is likely that SES indicator values changed over time, but we assume that general patterns within states remained largely the same. Further studies could involve longitudinal analysis of individual patients to better track outcomes over time and not be subject to ecological fallacy. Additional access-to-care variables could also be modeled to improve the analysis, as well as more detailed race data to examine more racial differences.

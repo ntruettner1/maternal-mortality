@@ -1,0 +1,65 @@
+---
+title: "About the Data"
+
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+
+execute:
+  echo: true
+  message: false
+  warning: false
+---
+
+## Data Source/Processing
+
+Data was obtained from the CDC through their WONDER database, which is publicly available. In the site's query, output was grouped by race, year, and state. The data was then subsetted to ICD codes starting with “O”, which includes causes of death related to pregnancy, childbirth, and the puerperium. Data was loaded into RStudio for further analysis. A variable “mmr” (maternal mortality rate) was added, defined as deaths attributed to pregnancy complications divided by the overall female population. This was created to handle suppressed values of crude mortality rate within the dataset and to allow for comparisons across states, races, and years. The main race difference analyzed in this dataset is between white and African-American race, as other races did not compose a significant portion of the dataset.
+
+One limitation is that the CDC suppresses data when not enough events have occurred. In this instance, deaths under 10 for a given race/year/state combination are suppressed. We may have an incomplete picture of maternal mortality in the United States given this constraint. State-level poverty rates and insurance coverage proportions were obtained from the built-in R package titled “tidycensus”, and the 5 year-approximated average centered in 2019 was used. States were categorized into regions based on criteria from the U.S. Census Bureau.
+
+## Exploratory Figures
+Below are various exploratory plots/outputs to understand the dataset:
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(plotly)
+maternity <- read.csv("Underlying Cause of Death, 1999-2020.csv")
+maternity <- maternity %>%
+  mutate(
+    mmr = (Deaths / Population) * 100000
+  )
+table(maternity$State)
+```
+We notice that only 37 states are included in this dataset.
+
+```{r}
+table(maternity$Race)
+```
+We do not have appreciable entries for any race besides black or white.
+
+```{r}
+ggplot(maternity, aes(x = Deaths)) +
+  geom_histogram(bins = 30) +
+  labs(
+    title = "Distribution of Maternal Death Counts per Observation",
+    x = "Deaths",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+We have a skewed right distribution, so some state/race/year combos had particularly high values.
+
+```{r}
+ggplot(maternity, aes(x = Population)) +
+  geom_histogram(bins = 30) +
+  labs(
+    title = "Distribution of Population",
+    x = "Population",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+Nothing super interesting here.
